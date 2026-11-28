@@ -8,7 +8,7 @@ namespace Perrari.Api.Controllers;
 
 [ApiController]
 [Route("api/auth")]
-public class AuthController(IAuthService auth) : ControllerBase
+public class AuthController(IAuthService auth, IPasswordResetService passwordReset) : ControllerBase
 {
     [HttpPost("login")]
     [AllowAnonymous]
@@ -46,6 +46,34 @@ public class AuthController(IAuthService auth) : ControllerBase
     public async Task<IActionResult> ChangePassword(ChangePasswordDto dto, CancellationToken ct)
     {
         await auth.ChangePasswordAsync(dto, ct);
+        return NoContent();
+    }
+
+    [HttpPost("forgot-password")]
+    [AllowAnonymous]
+    [EnableRateLimiting("password-reset")]
+    public async Task<IActionResult> ForgotPassword(ForgotPasswordDto dto, CancellationToken ct)
+    {
+        await passwordReset.RequestAsync(dto, ct);
+        // Siempre 202 y el mismo mensaje, exista o no el correo.
+        return Accepted(new PasswordResetRequestedDto(PasswordResetRequestedDto.Default));
+    }
+
+    [HttpGet("reset-password/validate")]
+    [AllowAnonymous]
+    [EnableRateLimiting("password-reset")]
+    public async Task<IActionResult> ValidateResetToken([FromQuery] string? token, CancellationToken ct)
+    {
+        await passwordReset.ValidateTokenAsync(token, ct);
+        return NoContent();
+    }
+
+    [HttpPost("reset-password")]
+    [AllowAnonymous]
+    [EnableRateLimiting("password-reset")]
+    public async Task<IActionResult> ResetPassword(ResetPasswordDto dto, CancellationToken ct)
+    {
+        await passwordReset.ResetAsync(dto, ct);
         return NoContent();
     }
 

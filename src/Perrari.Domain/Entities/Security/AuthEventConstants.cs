@@ -20,6 +20,8 @@ public static class AuthEventTypes
     public const string AccountUnlocked = "ACCOUNT_UNLOCKED";
     public const string UserDeactivated = "USER_DEACTIVATED";
     public const string UserReactivated = "USER_REACTIVATED";
+    public const string PasswordResetRequested = "PASSWORD_RESET_REQUESTED";
+    public const string PasswordResetCompleted = "PASSWORD_RESET_COMPLETED";
 }
 
 /// <summary>Valores de auth_events.status.</summary>
