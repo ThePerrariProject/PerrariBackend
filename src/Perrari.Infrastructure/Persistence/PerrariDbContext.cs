@@ -16,6 +16,7 @@ public class PerrariDbContext(DbContextOptions<PerrariDbContext> options) : DbCo
     public DbSet<UserTotp> UsersTotp => Set<UserTotp>();
     public DbSet<RecoveryCode> RecoveryCodes => Set<RecoveryCode>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
     public DbSet<AuthEvent> AuthEvents => Set<AuthEvent>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<Branch> Branches => Set<Branch>();
