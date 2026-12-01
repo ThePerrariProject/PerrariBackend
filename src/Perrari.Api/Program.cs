@@ -65,10 +65,7 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
-// 7. Auditoría de operaciones de escritura (después de auth para conocer al usuario y con tiempo de ejecución)
-app.UseMiddleware<AuditLogMiddleware>();
-
-// 8. Enrutamiento de controladores
+// 7. Enrutamiento de controladores (la auditoría forense inmutable corre en AuditInterceptor)
 app.MapControllers();
 
 app.Run();
