@@ -3,7 +3,7 @@ using Perrari.Domain.Exceptions;
 
 namespace Perrari.Domain.Entities.Security;
 
-public class Permission : BaseEntity
+public class Permission : BaseEntity, IAuditable
 {
     private Permission() { }
 
