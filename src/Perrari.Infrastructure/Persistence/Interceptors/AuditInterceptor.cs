@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Perrari.Application.Interfaces.Services;
 using Perrari.Domain.Common;
@@ -10,22 +11,30 @@ namespace Perrari.Infrastructure.Persistence.Interceptors;
 
 public class AuditInterceptor(ICurrentUserService currentUserService, TimeProvider timeProvider) : SaveChangesInterceptor
 {
+    private const int MaxIpLength = 45;
+
     private static readonly HashSet<string> ExcludedProperties = new(StringComparer.OrdinalIgnoreCase)
     {
         "password",
         "passwordhash",
+        "password_hash",
+        "secret",
         "secret_encrypted",
         "secretencrypted",
         "code_hash",
         "codehash",
         "token_hash",
-        "tokenhash"
+        "tokenhash",
+        "replaced_by_token_hash",
+        "replacedbytokenhash",
+        "security_stamp",
+        "securitystamp"
     };
 
     public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
     {
         if (eventData.Context is not null)
-            OnBeforeSaveChanges(eventData.Context);
+            CaptureAuditEntries(eventData.Context);
 
         return base.SavingChanges(eventData, result);
     }
@@ -36,18 +45,16 @@ public class AuditInterceptor(ICurrentUserService currentUserService, TimeProvid
         CancellationToken cancellationToken = default)
     {
         if (eventData.Context is not null)
-            OnBeforeSaveChanges(eventData.Context);
+            CaptureAuditEntries(eventData.Context);
 
         return base.SavingChangesAsync(eventData, result, cancellationToken);
     }
 
-    private void OnBeforeSaveChanges(DbContext context)
+    internal void CaptureAuditEntries(DbContext context)
     {
         var entries = context.ChangeTracker.Entries()
             .Where(e => e.Entity is IAuditable &&
-                        e.Entity is not AuditLog &&
-                        e.Entity is not AuthEvent &&
-                        e.Entity is not RefreshToken &&
+                        !IsExcludedEntity(e.Entity) &&
                         (e.State == EntityState.Added || e.State == EntityState.Modified || e.State == EntityState.Deleted))
             .ToList();
 
@@ -55,9 +62,10 @@ public class AuditInterceptor(ICurrentUserService currentUserService, TimeProvid
             return;
 
         var userId = currentUserService.UserId;
-        var ipAddress = !string.IsNullOrWhiteSpace(currentUserService.IpAddress)
-            ? currentUserService.IpAddress
+        var rawIp = !string.IsNullOrWhiteSpace(currentUserService.IpAddress)
+            ? currentUserService.IpAddress.Trim()
             : "system";
+        var ipAddress = rawIp.Length > MaxIpLength ? rawIp[..MaxIpLength] : rawIp;
         var now = timeProvider.GetUtcNow().UtcDateTime;
 
         var auditLogs = new List<AuditLog>();
@@ -65,22 +73,9 @@ public class AuditInterceptor(ICurrentUserService currentUserService, TimeProvid
         foreach (var entry in entries)
         {
             var tableName = (entry.Metadata.GetTableName() ?? entry.Metadata.ClrType.Name).ToUpperInvariant();
+            var recordId = ResolveRecordId(entry);
 
-            Guid recordId = Guid.Empty;
-            if (entry.Entity is BaseEntity baseEntity)
-            {
-                recordId = baseEntity.Id;
-            }
-            else
-            {
-                var idProp = entry.Property("Id");
-                if (idProp?.CurrentValue is Guid g && g != Guid.Empty)
-                    recordId = g;
-                else if (idProp?.OriginalValue is Guid og)
-                    recordId = og;
-            }
-
-            string action = entry.State switch
+            var action = entry.State switch
             {
                 EntityState.Added => "INSERT",
                 EntityState.Modified => "UPDATE",
@@ -99,7 +94,7 @@ public class AuditInterceptor(ICurrentUserService currentUserService, TimeProvid
                 var propName = property.Metadata.Name;
                 var colName = property.Metadata.GetColumnName();
 
-                if (ExcludedProperties.Contains(propName) || (colName != null && ExcludedProperties.Contains(colName)))
+                if (ExcludedProperties.Contains(propName) || (colName is not null && ExcludedProperties.Contains(colName)))
                     continue;
 
                 var key = colName ?? propName;
@@ -124,14 +119,14 @@ public class AuditInterceptor(ICurrentUserService currentUserService, TimeProvid
                 }
             }
 
-            // Si es un UPDATE pero no hubo cambios en propiedades auditables (ej. solo cambio de password), omitir
+            // Si es un UPDATE pero no hubo cambios en propiedades auditables (ej. solo cambio un secreto), omitir
             if (entry.State == EntityState.Modified && oldValues.Count == 0 && newValues.Count == 0)
                 continue;
 
-            string? oldJson = oldValues.Count > 0 ? JsonSerializer.Serialize(oldValues) : null;
-            string? newJson = newValues.Count > 0 ? JsonSerializer.Serialize(newValues) : null;
+            var oldJson = oldValues.Count > 0 ? JsonSerializer.Serialize(oldValues) : null;
+            var newJson = newValues.Count > 0 ? JsonSerializer.Serialize(newValues) : null;
 
-            var auditLog = AuditLog.Create(
+            auditLogs.Add(AuditLog.Create(
                 tableName: tableName,
                 recordId: recordId,
                 action: action,
@@ -139,16 +134,46 @@ public class AuditInterceptor(ICurrentUserService currentUserService, TimeProvid
                 newValues: newJson,
                 userId: userId,
                 ipAddress: ipAddress,
-                createdAt: now
-            );
-
-            auditLogs.Add(auditLog);
+                createdAt: now));
         }
 
         if (auditLogs.Count > 0)
-        {
             context.Set<AuditLog>().AddRange(auditLogs);
+    }
+
+    private static bool IsExcludedEntity(object entity)
+        => entity is AuditLog
+            or AuthEvent
+            or RefreshToken
+            or PasswordResetToken
+            or UserTotp
+            or RecoveryCode;
+
+    private static Guid ResolveRecordId(EntityEntry entry)
+    {
+        if (entry.Entity is IAuditableRecord auditableRecord)
+        {
+            var customId = auditableRecord.GetAuditRecordId();
+            if (customId != Guid.Empty)
+                return customId;
         }
+
+        if (entry.Entity is BaseEntity baseEntity && baseEntity.Id != Guid.Empty)
+            return baseEntity.Id;
+
+        var primaryKey = entry.Metadata.FindPrimaryKey();
+        if (primaryKey is not null)
+        {
+            foreach (var pkProp in primaryKey.Properties)
+            {
+                var propEntry = entry.Property(pkProp.Name);
+                if (propEntry.CurrentValue is Guid currentGuid && currentGuid != Guid.Empty)
+                    return currentGuid;
+                if (propEntry.OriginalValue is Guid originalGuid && originalGuid != Guid.Empty)
+                    return originalGuid;
+            }
+        }
+
+        return Guid.Empty;
     }
 }
-
