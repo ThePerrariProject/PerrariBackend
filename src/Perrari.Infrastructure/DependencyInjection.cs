@@ -47,11 +47,20 @@ public static class DependencyInjection
         services.AddScoped<IBranchRepository, BranchRepository>();
         services.AddScoped<IVehicleRepository, VehicleRepository>();
         services.AddScoped<IClientRepository, ClientRepository>();
+        services.AddScoped<IQuotationRepository, QuotationRepository>();
+        services.AddScoped<ISaleRepository, SaleRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
 
         // Minutos que dura el apartado de un vehiculo (appsettings: Inventory:LockMinutes). Por defecto 30.
         var lockMinutes = int.TryParse(configuration[$"{InventorySettings.SectionName}:LockMinutes"], out var m) && m is >= 1 and <= 1440 ? m : 30;
         services.AddSingleton(new InventorySettings { LockMinutes = lockMinutes });
+
+        // Ventas (appsettings: Sales). Tasa anual en % (0 a 100) y días de vigencia de una cotización (1 a 365).
+        var salesSection = $"{SalesSettings.SectionName}:";
+        var annualRate = decimal.TryParse(configuration[salesSection + "AnnualInterestRate"], System.Globalization.NumberStyles.Number,
+            System.Globalization.CultureInfo.InvariantCulture, out var rate) && rate is >= 0m and <= 100m ? rate : 0m;
+        var validDays = int.TryParse(configuration[salesSection + "QuotationValidDays"], out var days) && days is >= 1 and <= 365 ? days : 15;
+        services.AddSingleton(new SalesSettings { AnnualInterestRate = annualRate, QuotationValidDays = validDays });
 
         AddEmail(services, configuration);
 
