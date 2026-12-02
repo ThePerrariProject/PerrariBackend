@@ -3,7 +3,7 @@ using Perrari.Domain.Exceptions;
 
 namespace Perrari.Domain.Entities.Security;
 
-public class Role : BaseEntity
+public class Role : BaseEntity, IAuditable
 {
     private readonly List<RolePermission> _rolePermissions = [];
 

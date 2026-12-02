@@ -75,6 +75,12 @@ public class User : BaseEntity, IAuditable
         var ids = roleIds.ToHashSet();
         if (ids.Count == 0)
             throw new DomainException("El usuario debe tener al menos un rol");
+
+        _userRoles.RemoveAll(ur => !ids.Contains(ur.RoleId));
+        foreach (var id in ids)
+            AssignRole(id);
+
+        UpdatedAt = now;
     }
 
     // Datos de cuenta

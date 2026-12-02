@@ -1,5 +1,4 @@
 using FluentValidation;
-using Microsoft.EntityFrameworkCore;
 using Perrari.Application.Common;
 using Perrari.Application.Common.Exceptions;
 using Perrari.Application.DTOs.Clientes;
@@ -72,9 +71,9 @@ public class ClientService(
         {
             await unitOfWork.SaveChangesAsync(ct);
         }
-        catch (DbUpdateException)
+        catch (ConflictException)
         {
-            // Atrapa colisiones en caso de altas concurrentes simultáneas que violen el índice único
+            // UnitOfWork traduce UniqueViolation de PostgreSQL a ConflictException en altas simultaneas
             throw new ConflictException(MsgRfcConflict);
         }
 
@@ -102,7 +101,7 @@ public class ClientService(
         {
             await unitOfWork.SaveChangesAsync(ct);
         }
-        catch (DbUpdateException)
+        catch (ConflictException)
         {
             throw new ConflictException(MsgRfcConflict);
         }

@@ -1,6 +1,8 @@
+using Perrari.Domain.Common;
+
 namespace Perrari.Domain.Entities.Security;
 
-public class UserRole
+public class UserRole : IAuditableRecord
 {
     private UserRole() { }
 
@@ -15,4 +17,6 @@ public class UserRole
 
     public User User { get; private set; } = default!;
     public Role Role { get; private set; } = default!;
+
+    public Guid GetAuditRecordId() => UserId;
 }

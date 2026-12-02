@@ -1,8 +1,8 @@
-using System.Security;
+using Perrari.Domain.Common;
 
 namespace Perrari.Domain.Entities.Security;
 
-public class RolePermission
+public class RolePermission : IAuditableRecord
 {
     private RolePermission() { }
 
@@ -17,4 +17,6 @@ public class RolePermission
 
     public Role Role { get; private set; } = default!;
     public Permission Permission { get; private set; } = default!;
+
+    public Guid GetAuditRecordId() => RoleId;
 }
