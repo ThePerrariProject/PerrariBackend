@@ -1,10 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using Perrari.Application.Interfaces.Repositories;
+using Perrari.Application.Interfaces.Services;
 using Perrari.Domain.Entities.Inventarios;
 
 namespace Perrari.Infrastructure.Persistence.Repositories;
 
-public class VehicleRepository(PerrariDbContext db) : IVehicleRepository
+public class VehicleRepository(PerrariDbContext db, IAuditLogger auditLogger) : IVehicleRepository
 {
     public Task<Vehicle?> GetByIdAsync(Guid id, CancellationToken ct = default)
         => db.Vehicles.FirstOrDefaultAsync(v => v.Id == id, ct);
@@ -79,10 +80,15 @@ public class VehicleRepository(PerrariDbContext db) : IVehicleRepository
     // ExecuteUpdateAsync emite UN solo UPDATE ... WHERE ... y devuelve las filas afectadas.
     // Si dos usuarios apartan a la vez, PostgreSQL serializa los UPDATE sobre la fila: el segundo vuelve
     // a evaluar la condicion, ya ve el apartado del primero y afecta 0 filas. No hay ventana entre leer y escribir.
-    // Nota: ExecuteUpdate no pasa por SaveChanges, asi que estos cambios no generan fila en audit_logs.
+    // La operacion y el registro en audit_logs corren dentro de la misma transaccion: si falla la auditoria, se revierte todo.
 
     public async Task<bool> TryLockAsync(Guid id, Guid userId, DateTime now, DateTime lockExpiredBefore, CancellationToken ct = default)
     {
+        var ownTx = db.Database.CurrentTransaction is null;
+        await using var tx = ownTx ? await db.Database.BeginTransactionAsync(ct) : null;
+
+        var prev = await ReadLockSnapshotAsync(id, ct);
+
         var rows = await db.Vehicles
             .Where(v => v.Id == id
                         && v.Status == VehicleStatuses.Available
@@ -96,11 +102,25 @@ public class VehicleRepository(PerrariDbContext db) : IVehicleRepository
                 .SetProperty(v => v.LockedByUserId, (Guid?)userId)
                 .SetProperty(v => v.UpdatedAt, now), ct);
 
+        if (rows == 1)
+        {
+            await RecordLockAuditAsync(id, prev, isLocked: true, lockedAt: now, lockedByUserId: userId, now, ct);
+            await db.SaveChangesAsync(ct);
+        }
+
+        if (tx is not null)
+            await tx.CommitAsync(ct);
+
         return rows == 1;
     }
 
     public async Task<bool> TryUnlockAsync(Guid id, Guid userId, DateTime now, CancellationToken ct = default)
     {
+        var ownTx = db.Database.CurrentTransaction is null;
+        await using var tx = ownTx ? await db.Database.BeginTransactionAsync(ct) : null;
+
+        var prev = await ReadLockSnapshotAsync(id, ct);
+
         var rows = await db.Vehicles
             .Where(v => v.Id == id && v.IsLocked && v.LockedByUserId == userId)
             .ExecuteUpdateAsync(s => s
@@ -109,11 +129,25 @@ public class VehicleRepository(PerrariDbContext db) : IVehicleRepository
                 .SetProperty(v => v.LockedByUserId, (Guid?)null)
                 .SetProperty(v => v.UpdatedAt, now), ct);
 
+        if (rows == 1)
+        {
+            await RecordLockAuditAsync(id, prev, isLocked: false, lockedAt: null, lockedByUserId: null, now, ct);
+            await db.SaveChangesAsync(ct);
+        }
+
+        if (tx is not null)
+            await tx.CommitAsync(ct);
+
         return rows == 1;
     }
 
     public async Task<bool> ForceUnlockAsync(Guid id, DateTime now, CancellationToken ct = default)
     {
+        var ownTx = db.Database.CurrentTransaction is null;
+        await using var tx = ownTx ? await db.Database.BeginTransactionAsync(ct) : null;
+
+        var prev = await ReadLockSnapshotAsync(id, ct);
+
         var rows = await db.Vehicles
             .Where(v => v.Id == id)
             .ExecuteUpdateAsync(s => s
@@ -122,7 +156,49 @@ public class VehicleRepository(PerrariDbContext db) : IVehicleRepository
                 .SetProperty(v => v.LockedByUserId, (Guid?)null)
                 .SetProperty(v => v.UpdatedAt, now), ct);
 
+        if (rows == 1 && prev is { IsLocked: true })
+        {
+            await RecordLockAuditAsync(id, prev, isLocked: false, lockedAt: null, lockedByUserId: null, now, ct);
+            await db.SaveChangesAsync(ct);
+        }
+
+        if (tx is not null)
+            await tx.CommitAsync(ct);
+
         return rows == 1; // 1 aunque no estuviera apartado: el WHERE solo filtra por id
+    }
+
+    private sealed record LockSnapshot(bool IsLocked, DateTime? LockedAt, Guid? LockedByUserId, DateTime UpdatedAt);
+
+    private Task<LockSnapshot?> ReadLockSnapshotAsync(Guid id, CancellationToken ct)
+        => db.Vehicles
+            .AsNoTracking()
+            .Where(v => v.Id == id)
+            .Select(v => new LockSnapshot(v.IsLocked, v.LockedAt, v.LockedByUserId, v.UpdatedAt))
+            .FirstOrDefaultAsync(ct);
+
+    private Task RecordLockAuditAsync(
+        Guid id, LockSnapshot? prev, bool isLocked, DateTime? lockedAt, Guid? lockedByUserId, DateTime now, CancellationToken ct)
+    {
+        var oldValues = prev is null
+            ? null
+            : new Dictionary<string, object?>
+            {
+                ["is_locked"] = prev.IsLocked,
+                ["locked_at"] = prev.LockedAt,
+                ["locked_by_user_id"] = prev.LockedByUserId,
+                ["updated_at"] = prev.UpdatedAt
+            };
+
+        var newValues = new Dictionary<string, object?>
+        {
+            ["is_locked"] = isLocked,
+            ["locked_at"] = lockedAt,
+            ["locked_by_user_id"] = lockedByUserId,
+            ["updated_at"] = now
+        };
+
+        return auditLogger.LogAsync("VEHICLES", id, "UPDATE", oldValues, newValues, now, ct);
     }
 
     /// <summary>Une cada vehiculo con el nombre de su sucursal y de quien lo aparto (LEFT JOIN).</summary>

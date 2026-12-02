@@ -44,6 +44,7 @@ public static class DependencyInjection
         services.AddScoped<IAuthEventRepository, AuthEventRepository>();
         services.AddScoped<IPasswordResetTokenRepository, PasswordResetTokenRepository>();
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();
+        services.AddScoped<IAuditLogger, AuditLogger>();
         services.AddScoped<IBranchRepository, BranchRepository>();
         services.AddScoped<IVehicleRepository, VehicleRepository>();
         services.AddScoped<IClientRepository, ClientRepository>();
