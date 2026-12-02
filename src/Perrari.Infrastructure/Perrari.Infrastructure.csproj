@@ -22,6 +22,10 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-  </ItemGroup>  
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Perrari.Api.IntegrationTests" />
+  </ItemGroup>
 
 </Project>
