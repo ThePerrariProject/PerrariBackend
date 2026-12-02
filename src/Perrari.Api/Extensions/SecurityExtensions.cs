@@ -44,7 +44,7 @@ public static class SecurityExtensions
         return services;
     }
 
-    /// <summary>Limita login, 2FA y refresh a 10 peticiones por minuto por IP.</summary>
+    /// <summary>Limita login, 2FA y refresh a 10 peticiones por minuto por IP, y la recuperación de contraseña a 5 cada 15 minutos por IP.</summary>
     public static IServiceCollection AddAuthRateLimiting(this IServiceCollection services)
     {
         services.AddRateLimiter(options =>
@@ -55,6 +55,11 @@ public static class SecurityExtensions
                 RateLimitPartition.GetFixedWindowLimiter(
                     context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                     _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+
+            options.AddPolicy("password-reset", context =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(15), QueueLimit = 0 }));
         });
 
         return services;
