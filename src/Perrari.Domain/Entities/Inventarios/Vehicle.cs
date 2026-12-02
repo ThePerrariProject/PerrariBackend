@@ -111,6 +111,15 @@ public class Vehicle : BaseEntity, IAuditable
         UpdatedAt = now;
     }
 
+    public void ReturnToStock(DateTime now)
+    {
+        if (Status != VehicleStatuses.Sold)
+            throw new DomainException("Solo se puede regresar a inventario un vehículo vendido.");
+
+        Status = VehicleStatuses.Available;
+        UpdatedAt = now;
+    }
+
     private void ApplyDetails(string brand, string model, int year, string? color, decimal salePrice, decimal? rentDailyRate, DateTime now)
     {
         if (string.IsNullOrWhiteSpace(brand))
