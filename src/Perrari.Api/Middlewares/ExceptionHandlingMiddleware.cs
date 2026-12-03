@@ -44,6 +44,11 @@ public class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Exception
                 title = ex.Message;
                 break;
 
+            case ForbiddenException:
+                status = StatusCodes.Status403Forbidden;
+                title = ex.Message;
+                break;
+
             case ConflictException:
                 status = StatusCodes.Status409Conflict;
                 title = ex.Message;

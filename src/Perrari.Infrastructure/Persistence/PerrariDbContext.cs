@@ -3,6 +3,7 @@ using Perrari.Domain.Entities.Auditorias;
 using Perrari.Domain.Entities.Clientes;
 using Perrari.Domain.Entities.Inventarios;
 using Perrari.Domain.Entities.Security;
+using Perrari.Domain.Entities.Ventas;
 
 namespace Perrari.Infrastructure.Persistence;
 
@@ -23,6 +24,8 @@ public class PerrariDbContext(DbContextOptions<PerrariDbContext> options) : DbCo
     public DbSet<Vehicle> Vehicles => Set<Vehicle>();
     public DbSet<VehicleMovement> VehicleMovements => Set<VehicleMovement>();
     public DbSet<Client> Clients => Set<Client>();
+    public DbSet<Quotation> Quotations => Set<Quotation>();
+    public DbSet<Sale> Sales => Set<Sale>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {

@@ -18,6 +18,8 @@ public static class DependencyInjection
         services.AddScoped<IBranchService, BranchService>();
         services.AddScoped<IVehicleService, VehicleService>();
         services.AddScoped<IClientService, ClientService>();
+        services.AddScoped<IQuotationService, QuotationService>();
+        services.AddScoped<ISaleService, SaleService>();
 
         return services;
     }
