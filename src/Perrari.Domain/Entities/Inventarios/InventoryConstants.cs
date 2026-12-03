@@ -3,7 +3,7 @@ namespace Perrari.Domain.Entities.Inventarios;
 public static class VehicleStatuses
 {
     public const string Available = "AVAILABLE";
-    public const string InManteinance = "IN_MANTEINANCE";
+    public const string InManteinance = "IN_MAINTEINANCE";
     public const string Decommissioned = "DECOMMISSIONED";
     public const string Sold = "SOLD";
 
