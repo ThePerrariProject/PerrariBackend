@@ -72,6 +72,6 @@ public class SaleConfiguration : IEntityTypeConfiguration<Sale>
         b.HasIndex(x => x.SaleDate);
 
         // Red de seguridad: un vehículo no puede tener dos ventas vigentes (las canceladas no cuentan). Si dos cierres chocan, el segundo da 409.
-        b.HasIndex(x => x.VehicleId, "ux_sales_vehicle_active").IsUnique().HasFilter("status <> 'CANCELLED'");
+        b.HasIndex(x => x.VehicleId, "ux_sales_vehicle_active").HasDatabaseName("ux_sales_vehicle_active").IsUnique().HasFilter("status <> 'CANCELLED'");
     }
 }
