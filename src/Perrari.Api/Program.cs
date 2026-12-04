@@ -9,6 +9,11 @@ using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Railway (y otros proveedores) indican el puerto en la variable PORT
+var port = Environment.GetEnvironmentVariable("PORT");
+if (!string.IsNullOrWhiteSpace(port))
+    builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
+
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 
@@ -20,14 +25,15 @@ builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddJwtAuthentication(builder.Configuration);
 builder.Services.AddAuthRateLimiting();
 
+// Origenes permitidos (Cors:AllowedOrigins, separados por coma). En Railway: Cors__AllowedOrigins
+var allowedOrigins = (builder.Configuration["Cors:AllowedOrigins"] ?? "")
+    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("FrontendPolicy", policy =>
     {
-        policy.WithOrigins(
-                "http://localhost:3000",
-                "http://localhost:5173"
-              )
+        policy.WithOrigins(allowedOrigins)
               .AllowAnyHeader()
               .AllowAnyMethod()
               .AllowCredentials();
@@ -36,7 +42,9 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
-await DatabaseInitializer.InitializeAsync(app.Services, app.Configuration, applyMigrations: app.Environment.IsDevelopment());
+// En desarrollo siempre se aplican las migraciones; en los demas ambientes solo si Database:ApplyMigrations = true
+var applyMigrations = app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Database:ApplyMigrations");
+await DatabaseInitializer.InitializeAsync(app.Services, app.Configuration, applyMigrations);
 
 // 1. Manejo global de excepciones (envuelve todo el pipeline)
 app.UseMiddleware<ExceptionHandlingMiddleware>();
@@ -53,7 +61,9 @@ if (app.Environment.IsDevelopment())
     app.MapScalarApiReference();
 }
 
-app.UseHttpsRedirection();
+// El HTTPS lo termina el proxy del proveedor; la redireccion solo aplica en local
+if (app.Environment.IsDevelopment())
+    app.UseHttpsRedirection();
 
 // 4. CORS (debe ir antes de RateLimiter, Authentication y Authorization)
 app.UseCors("FrontendPolicy");
