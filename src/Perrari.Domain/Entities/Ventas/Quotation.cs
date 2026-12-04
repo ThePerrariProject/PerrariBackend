@@ -28,7 +28,7 @@ public class Quotation : BaseEntity, IAuditable
             throw new DomainException("La cotizacion necesita un cliente, vehiculo y asesor");
         if (totalAmount <= 0)
             throw new DomainException("El monto total debe ser mayor a 0");
-        if (termMonths < 0)
+        if (termMonths < 0 || termMonths > FinancingCalculator.MaxTermMonths)
             throw new DomainException($"El plazo debe de estar entre 0 y {FinancingCalculator.MaxTermMonths} meses");
 
         if (termMonths == 0)

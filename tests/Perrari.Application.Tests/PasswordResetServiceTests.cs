@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using FluentValidation;
 using Perrari.Application.Common;
 using Perrari.Application.DTOs.Auth;
+using Perrari.Application.Interfaces.Services;
 using Perrari.Application.Services;
 using Perrari.Application.Validators.Auth;
 using Perrari.Domain.Entities.Security;

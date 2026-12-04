@@ -7,8 +7,7 @@ namespace Perrari.Application.Validators.Ventas;
 public static class SalesRulesValidation
 {
     public static IRuleBuilderOptions<T, decimal?> MustBeOptionalDownPayment<T>(this IRuleBuilder<T, decimal?> rule)
-        => rule.Cascade(CascadeMode.Stop)
-            .GreaterThanOrEqualTo(0m).WithMessage("El enganche no puede ser negativo.")
+        => rule.GreaterThanOrEqualTo(0m).WithMessage("El enganche no puede ser negativo.")
             .PrecisionScale(12, 2, false).WithMessage("El enganche admite hasta 10 enteros y 2 decimales.");
 
     public static IRuleBuilderOptions<T, int> MustBeValidTerm<T>(this IRuleBuilder<T, int> rule)

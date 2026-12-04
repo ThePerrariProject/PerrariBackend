@@ -267,12 +267,12 @@ public class AuditInterceptorTests
             var vehicle = Vehicle.Create("ZFF296GTB0000001A", "Ferrari", "296 GTB", 2025, "Rosso", 250_000m, 320_000m, null, branchA.Id, Now);
             db.Attach(vehicle);
 
-            vehicle.ChangeStatus(VehicleStatuses.InManteinance, Later);
+            vehicle.ChangeStatus(VehicleStatuses.InMaintenance, Later);
 
             var log = Assert.Single(Capture(db, interceptor));
             Assert.Equal("VEHICLES", log.TableName);
             Assert.Equal(VehicleStatuses.Available, ParseJson(log.OldValues)["status"].GetString());
-            Assert.Equal(VehicleStatuses.InManteinance, ParseJson(log.NewValues)["status"].GetString());
+            Assert.Equal(VehicleStatuses.InMaintenance, ParseJson(log.NewValues)["status"].GetString());
         }
 
         // Traslado de sucursal (audita Vehicle.BranchId y no duplica VehicleMovement)
