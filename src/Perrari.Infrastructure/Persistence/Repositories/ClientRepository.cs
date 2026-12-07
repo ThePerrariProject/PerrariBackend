@@ -27,7 +27,10 @@ public class ClientRepository(PerrariDbContext db) : IClientRepository
             // Escapar comodines de LIKE (\ % _) para busqueda literal
             var escaped = criteria.Search.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
             var pattern = $"%{escaped}%";
-            query = query.Where(c => EF.Functions.ILike(c.Name, pattern) || EF.Functions.ILike(c.Rfc, pattern));
+            query = query.Where(c =>
+                EF.Functions.ILike(c.Name, pattern) ||
+                EF.Functions.ILike(c.Rfc, pattern) ||
+                EF.Functions.ILike(c.Email, pattern));
         }
 
         if (criteria.IsActive is { } isActive)
